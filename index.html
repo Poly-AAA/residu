@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Résidu</title>
+<meta name="claude:search" content="Bac à sable jouable à la première personne en 3D, dans un désert orange à contre-jour. Une ville vivante dont chaque habitant a une maison, un métier et un emploi du temps pour chaque jour de la semaine. On parle, commerce, vole, tire, conduit buggy, moto et robot, avec tablette, carte et scanner, avec une image pixelisée, tramée, à lignes et à glitches. Commandes tactiles pour téléphone, clavier et souris sur ordinateur. FPS et RPG rétro façon PSX, WebGPU, survie.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&display=swap">
+<style>
+:root{color-scheme:dark;--sable:#e8a860;--ambre:#ffb43c;--brun:#1c0e07}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#7d4420;color:var(--ambre);font:20px/1.25 VT323,monospace;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;background:var(--brun);border:1px solid var(--ambre);padding:6px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:24px;padding-bottom:max(40px,env(safe-area-inset-bottom));background:linear-gradient(transparent 35%,#1c0e07e6)}
+#intro h1{font-weight:400;font-size:clamp(52px,17vw,96px);line-height:.8;margin:0 0 14px;max-width:5ch;color:#ffe2b4}
+#intro p{margin:0 0 18px;max-width:38ch;color:#f3cf9c}
+#intro button{background:var(--ambre);color:var(--brun);font-size:26px;min-height:56px;max-width:420px}
+#intro #neuf{background:none;color:var(--ambre);font-size:20px;min-height:44px;margin-top:10px}
+#intro button:disabled{background:var(--brun);color:var(--ambre)}
+#ouvre{position:fixed;top:8px;right:8px;background:none;border:0;opacity:.85}
+#regl{position:fixed;left:0;right:0;bottom:0;background:#1c0e07f2;border-top:1px solid var(--ambre);padding:12px 16px 20px;display:grid;gap:4px;max-width:560px;margin:auto}
+#neuf[hidden],#regl[hidden],#intro[hidden],#ouvre[hidden]{display:none}
+#regl label{display:grid;grid-template-columns:118px minmax(0,1fr) 44px;align-items:center;gap:10px;min-height:40px}
+#regl output{text-align:right;color:#ffe2b4}
+#regl input{accent-color:var(--ambre);width:100%;height:32px;touch-action:pan-x}
+#regl div{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+#info{margin:0;color:#c98f4e}
+</style>
+<script type="importmap">{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+"three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+"three/tsl":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+"rapier":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"}}</script>
+</head><body>
+<canvas id="vue"></canvas>
+<button id="ouvre" hidden>Réglages</button>
+<section id="intro"><h1>Résidu</h1>
+<p id="aide">Abats robots et pillards, ramasse les blocs, ramène-les au coffre du buggy. Lourd, tu ralentis et on t'entend. Près du buggy, de la moto ou du grand robot, un bouton pour monter. Dans le robot, tu marches : regarde un poste pour le prendre. Regarde le coffre, le treuil ou une roue ensablée pour t'en servir. En ville, range ton arme avec le bouton RANGER, sinon les gardes te tombent dessus. La tablette est en haut à gauche : scanne, va sur un gisement, garde appuyé pour forer. Ça s'entend de loin. Touche la silhouette pour te soigner, manger ou dormir. Dans le sac, bouton Atelier pour fabriquer.</p>
+<button id="go" disabled>Chargement…</button><button id="neuf" hidden>Nouvelle partie</button></section>
+<section id="regl" hidden aria-label="Réglages"></section>
+<script type="module" src="game.js"></script>
+</body></html>
