@@ -6,8 +6,11 @@ import { OBJETS } from './objets.js';
 import * as THREE from 'three/webgpu';
 
 const LIB = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/lib/index.js',
-  // Le premier est meilleur en français, l'autre est plus léger
-  MODELES = ['Qwen3.5-2B-q4f16_1-MLC', 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC'],
+  // Du plus malin au plus léger. Le suivant est essayé si le premier ne passe pas : [nom, taille en Mo]
+  MODELES = [
+    ['Qwen2.5-1.5B-Instruct', 880],
+    ['Qwen2.5-0.5B-Instruct', 290],
+  ],
   ACTIONS = ['rien', 'mission', 'suivre', 'attendre', 'efface_dette', 'reclame_dette', 'donne_eau', 'refuse', 'partir'],
   SCHEMA = JSON.stringify({
     type: 'object',
@@ -31,31 +34,68 @@ export function ia(G) {
   const E = { dette: 12, hist: [], sait: [], vus: 0 };
 
   // ---------- Charger le modèle ----------
+  let info = 'IA pas chargée', // toujours affiché : on sait où ça en est
+    erreur = '';
+  const dis = t => {
+    info = t;
+    montre();
+  };
   async function charge(i = 0) {
     if (etat === 'charge' || etat === 'prete') return;
-    if (!navigator.gpu) return ((etat = 'bloquee'), note('Ce navigateur ne sait pas faire tourner l’IA. Prends Chrome à jour.'));
     etat = 'charge';
-    note('Je cherche le modèle…');
+    erreur = i ? erreur : '';
+    dis('IA : je regarde ton téléphone…');
+    let etape = 'téléphone',
+      w = null;
     try {
-      const L = await import(LIB),
-        w = new Worker('ia-ouvrier.js', { type: 'module' });
-      moteur = await L.CreateWebWorkerMLCEngine(w, MODELES[i], {
-        initProgressCallback: p =>
-          note(`${/cache/i.test(p.text) ? 'Lecture' : 'Téléchargement'} du modèle : ${Math.round((p.progress || 0) * 100)} %`),
-      });
+      if (!navigator.gpu) throw Error('ce navigateur n’a pas WebGPU, prends Chrome à jour');
+      const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      if (!ad) throw Error('la puce graphique ne répond pas');
+      const [nom, mo] = MODELES[i],
+        id = `${nom}-q4f${ad.features.has('shader-f16') ? 16 : 32}_1-MLC`;
+      navigator.storage?.persist?.().catch(() => {});
+      const place = await navigator.storage?.estimate?.().catch(() => null);
+      if (place && place.quota - place.usage < mo * 1.1e6) throw Error(`pas assez de place : il faut ${mo} Mo libres`);
+      etape = 'programme';
+      dis('IA : je prépare le programme…');
+      const L = await import(LIB);
+      etape = 'modèle';
+      dis('IA : je contacte le serveur du modèle…');
+      w = new Worker('ia-ouvrier.js', { type: 'module' });
+      const casse = new Promise((_, non) => (w.onerror = e => non(Error(e.message || 'le programme de l’IA n’a pas démarré'))));
+      moteur = await Promise.race([
+        L.CreateWebWorkerMLCEngine(w, id, {
+          initProgressCallback: p => {
+            const k = Math.round((p.progress || 0) * 100);
+            dis(
+              /shader/i.test(p.text)
+                ? `IA : dernière étape, ${k} %`
+                : /from cache/i.test(p.text)
+                  ? `IA : ouverture ${k} %`
+                  : `IA : téléchargement ${k} % (${Math.round((mo * k) / 100)} / ${mo} Mo)`,
+            );
+          },
+        }),
+        casse,
+      ]);
       etat = 'prete';
+      erreur = '';
       try {
-        localStorage.setItem('sop-ia', MODELES[i]);
+        localStorage.setItem('sop-ia', '1');
       } catch {}
-      note('');
+      dis('IA prête');
+      say('Joss est réveillé : l’IA est prête', 3);
       if (ouvert) parle('');
     } catch (e) {
-      console.warn('IA', e);
+      console.warn('IA', etape, e);
+      w?.terminate();
       moteur = null;
       etat = 'absente';
-      if (i + 1 < MODELES.length && !/fetch|network|import|worker|security/i.test(String(e?.message || e))) return charge(i + 1);
-      etat = 'bloquee';
-      note('L’IA ne peut pas se télécharger sur cette page. Ici, Joss répond avec des phrases écrites.');
+      const m = String(e?.message || e).slice(0, 160);
+      erreur = `${etape} : ${m}`;
+      // Trop gros pour la puce ou la mémoire : on tente le plus léger. Un souci de réseau ne changera pas
+      if (etape === 'modèle' && i + 1 < MODELES.length && !/fetch|network|load failed|démarré/i.test(m)) return charge(i + 1);
+      dis(/fetch|network/i.test(m) ? 'IA : le téléchargement est bloqué ou coupé' : 'IA : ça n’a pas marché');
     }
   }
 
@@ -223,6 +263,7 @@ RÈGLES : « dit » : une ou deux phrases courtes, jamais de narration. N'invent
   css.textContent = `#ia{position:fixed;left:0;right:0;bottom:0;max-width:620px;margin:auto;background:#1c0e07f2;border:1px solid #ffb43c;border-bottom:0;padding:10px 12px max(12px,env(safe-area-inset-bottom));display:grid;gap:8px;touch-action:manipulation}
 #ia[hidden]{display:none}#ia .h{display:flex;gap:8px;align-items:center;justify-content:space-between}#ia .h b{font-weight:400;font-size:24px;color:#ffe2b4}#ia .h span{flex:1;font-size:17px;color:#c98f4e}
 #ia .d{margin:0;min-height:54px;max-height:24vh;overflow:auto;color:#ffe2b4;font-size:21px;line-height:1.2}#ia .n{margin:0;color:#c98f4e;font-size:17px}#ia .n:empty{display:none}
+#ia0{margin-top:10px}#ia0 p{margin:6px 0 0;font-size:18px;min-height:22px}#intro #ia0 button{background:none;color:var(--ambre);font-size:20px;min-height:44px}#ia button:disabled,#ia0 button:disabled{opacity:.6}#ia [hidden],#ia0 [hidden]{display:none}
 #ia .c{display:grid;gap:6px}#ia .c button{text-align:left;min-height:40px;font-size:19px}#ia .o{display:flex;flex-wrap:wrap;gap:6px}#ia .o button{font-size:17px;min-height:38px;padding:4px 10px}#ia .o button[hidden],#ia .f button[hidden]{display:none}
 #ia .f{display:flex;gap:6px;margin:0}#ia input{flex:1;min-width:0;background:#0f0703;border:1px solid #7a4a1c;padding:6px 10px;min-height:44px;font-size:20px;user-select:text;-webkit-user-select:text}#ia .f button{padding:6px 12px}#ia .on{background:#ffb43c;color:#1c0e07}`;
   document.head.append(css);
@@ -230,10 +271,26 @@ RÈGLES : « dit » : une ou deux phrases courtes, jamais de narration. N'invent
   B.id = 'ia';
   B.hidden = true;
   B.setAttribute('aria-label', 'Discussion avec Joss');
-  B.innerHTML = `<div class="h"><b>JOSS</b><span></span><button class="x">FERMER</button></div><p class="d" aria-live="polite"></p><p class="n"></p><div class="c"></div><form class="f"><input maxlength="160" placeholder="Dis-lui ce que tu veux" aria-label="Ta phrase"><button type="button" class="v">PARLER</button><button>DIRE</button></form><div class="o"><button class="ch">CHARGER L’IA (1 À 2 GO, EN WIFI)</button><button class="p">PAYER</button><button class="a">SON ARME</button></div>`;
+  B.innerHTML = `<div class="h"><b>JOSS</b><span></span><button class="x">FERMER</button></div><p class="d" aria-live="polite"></p><p class="n"></p><p class="n e"></p><div class="c"></div><form class="f"><input maxlength="160" placeholder="Dis-lui ce que tu veux" aria-label="Ta phrase"><button type="button" class="v">PARLER</button><button>DIRE</button></form><div class="o"><button class="ch"></button><button class="p">PAYER</button><button class="a">SON ARME</button></div>`;
   document.body.append(B);
   const q = s => B.querySelector(s),
-    note = s => ((q('.n').textContent = s), (q('.ch').hidden = etat === 'charge' || etat === 'prete' || etat === 'bloquee'));
+    note = s => (q('.n').textContent = s);
+  // Le même bouton et le même état sur l'écran d'accueil : on peut charger avant de jouer
+  const A = document.createElement('div');
+  A.id = 'ia0';
+  A.innerHTML = '<button class="ch"></button><p class="e"></p>';
+  $('intro').append(A);
+  function montre() {
+    const t = etat === 'charge' ? 'CHARGEMENT…' : erreur ? 'RÉESSAYER L’IA' : `CHARGER L’IA (${MODELES[0][1]} MO, EN WIFI)`;
+    for (const D of [A, B]) {
+      const b = D.querySelector('.ch');
+      b.textContent = t;
+      b.disabled = etat === 'charge';
+      b.hidden = etat === 'prete';
+      D.querySelector('.e').textContent = info + (erreur ? `. ${erreur}` : '');
+    }
+  }
+  A.querySelector('.ch').onclick = () => charge();
   for (const e of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'pointermove']) B.addEventListener(e, v => v.stopPropagation());
   B.addEventListener('contextmenu', e => e.preventDefault());
   q('.x').onclick = () => ferme();
@@ -306,10 +363,11 @@ RÈGLES : « dit » : une ou deux phrases courtes, jamais de narration. N'invent
       note('Joss réfléchit…');
       try {
         r = await demande(t);
+        note('');
       } catch (e) {
         console.warn('IA', e);
+        note(`L’IA a raté cette réponse : ${String(e?.message || e).slice(0, 120)}`);
       }
-      note('');
     }
     r ||= ecrit(t);
     occupe = false;
@@ -341,7 +399,7 @@ RÈGLES : « dit » : une ou deux phrases courtes, jamais de narration. N'invent
     try {
       deja = !!localStorage.getItem('sop-ia');
     } catch {}
-    if (deja && etat === 'absente') charge();
+    if (deja && etat === 'absente' && !erreur) charge();
     parle('');
     return true;
   }
@@ -401,7 +459,11 @@ RÈGLES : « dit » : une ou deux phrases courtes, jamais de narration. N'invent
       joss.vel.set(0, 0, 0);
     }
   }
+  montre();
   const F = {
+    get info() {
+      return `${info} ${erreur}`;
+    },
     joss,
     E,
     ouvre,
@@ -422,6 +484,7 @@ RÈGLES : « dit » : une ou deux phrases courtes, jamais de narration. N'invent
     essai(m) {
       moteur = m;
       etat = m ? 'prete' : 'absente';
+      montre();
     },
     range: () => ({ dette: E.dette, sait: [...E.sait], hist: E.hist.slice(-6), vus: E.vus, arme: E.arme ?? '', suit: joss.compagnon ? 1 : 0 }),
     reprend(d) {
